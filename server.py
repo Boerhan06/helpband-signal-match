@@ -19,6 +19,7 @@ import math
 import queue
 import socket
 import ssl
+import sys
 import threading
 import time
 import webbrowser
@@ -35,9 +36,10 @@ except ImportError:
     serial = None
     serial_list_ports = None
 
-GAME_DIR = Path(__file__).resolve().parent
+GAME_DIR = Path(getattr(sys, "_MEIPASS", Path(__file__).resolve().parent))
+DATA_DIR = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else Path(__file__).resolve().parent
 WAVEFORMS_PATH = GAME_DIR / "reference_waveforms.json"
-LEADERBOARD_PATH = GAME_DIR / "leaderboard.json"
+LEADERBOARD_PATH = DATA_DIR / "leaderboard.json"
 
 
 def get_local_ip() -> str:
@@ -337,6 +339,8 @@ class GameHandler(BaseHTTPRequestHandler):
             return self._send_file(GAME_DIR / p.lstrip("/"), "image/png")
         if p == "/bgm.mp3":
             return self._send_file(GAME_DIR / "bgm.mp3", "audio/mpeg")
+        if p == "/belajar_lagi.mp3":
+            return self._send_file(GAME_DIR / "belajar_lagi.mp3", "audio/mpeg")
         if p == "/api/waveforms":
             return self._send_file(WAVEFORMS_PATH, "application/json; charset=utf-8")
         if p == "/api/ports":
@@ -444,8 +448,11 @@ def main() -> None:
 
     # Start HTTPS server for real phone Gyroscope & Accelerometer (Secure Context required by mobile browsers)
     https_srv = None
-    cert_file = GAME_DIR / "cert.pem"
-    key_file = GAME_DIR / "key.pem"
+    cert_file = DATA_DIR / "cert.pem"
+    key_file = DATA_DIR / "key.pem"
+    if not (cert_file.exists() and key_file.exists()):
+        cert_file = GAME_DIR / "cert.pem"
+        key_file = GAME_DIR / "key.pem"
     if cert_file.exists() and key_file.exists():
         try:
             ctx = ssl.SSLContext(ssl.PROTOCOL_TLS_SERVER)

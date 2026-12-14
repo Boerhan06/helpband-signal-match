@@ -1,0 +1,10 @@
+{
+  "name": "helpband-signal-match",
+  "version": "1.0.0",
+  "private": true,
+  "description": "HelpBand Signal Match — Exhibition Booth Game",
+  "scripts": {
+    "start": "python server.py",
+    "build": "python build_exe.py"
+  }
+}

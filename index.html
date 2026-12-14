@@ -444,6 +444,7 @@
 </head>
 <body>
 <audio id="bgmAudio" src="/bgm.mp3" loop preload="auto"></audio>
+<audio id="loseVoiceAudio" src="/belajar_lagi.mp3" preload="auto"></audio>
 <canvas id="confetti"></canvas>
 
 <!-- Illustrated Floating Cliffs & Sunlit Sky Background -->
@@ -701,25 +702,99 @@ let playProgress = 0;
 let simAuto = false;
 
 const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
-function beep(freq = 660, dur = 0.11, type = 'sine', gainVal = 0.14) {
+function beep(freq = 660, dur = 0.11, type = 'sine', gainVal = 0.14, delay = 0) {
   if (!soundOn) return;
   try {
     if (audioCtx.state === 'suspended') audioCtx.resume();
+    const t = audioCtx.currentTime + delay;
     const osc = audioCtx.createOscillator();
     const g = audioCtx.createGain();
     osc.type = type;
-    osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
-    g.gain.setValueAtTime(gainVal, audioCtx.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + dur);
+    osc.frequency.setValueAtTime(freq, t);
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.linearRampToValueAtTime(gainVal, t + 0.01);
+    g.gain.exponentialRampToValueAtTime(0.0008, t + dur);
     osc.connect(g); g.connect(audioCtx.destination);
-    osc.start(); osc.stop(audioCtx.currentTime + dur);
+    osc.start(t); osc.stop(t + dur + 0.02);
   } catch (e) {}
 }
+function sfxClick() { beep(540, 0.05, 'triangle', 0.10); }
+function sfxCountdown(n) {
+  const map = { 3: 440, 2: 523, 1: 659 };
+  beep(map[n] || 520, 0.12, 'triangle', 0.15);
+}
+function sfxStart() {
+  [587, 784, 1046].forEach((f, i) => beep(f, 0.13, 'triangle', 0.16, i * 0.06));
+}
+function sfxRoundWin(grade) {
+  const notes = grade === 'S' ? [523, 659, 784, 1046, 1318] : [523, 659, 784, 1046];
+  notes.forEach((f, i) => beep(f, 0.18, 'triangle', 0.16, i * 0.08));
+}
+function sfxRoundLose() {
+  beep(370, 0.16, 'sawtooth', 0.09, 0);
+  beep(294, 0.28, 'sawtooth', 0.09, 0.15);
+}
 function fanfare() {
-  [523, 659, 784, 1046].forEach((f, i) => setTimeout(() => beep(f, 0.17, 'triangle', 0.16), i * 90));
+  sfxVictory();
+}
+function sfxVictory() {
+  // Triumphant arcade victory chord progression
+  const seq = [
+    [523, 0.14, 0.00], [659, 0.14, 0.09], [784, 0.14, 0.18],
+    [1046, 0.28, 0.28], [784, 0.12, 0.50], [1046, 0.45, 0.62],
+    [1318, 0.45, 0.62], [1568, 0.45, 0.62],
+  ];
+  seq.forEach(([f, d, t]) => beep(f, d, 'triangle', 0.15, t));
 }
 const bgmAudio = document.getElementById('bgmAudio');
+const loseVoiceAudio = document.getElementById('loseVoiceAudio');
 bgmAudio.volume = 0.30;
+function sfxKasihan() {
+  if (!soundOn) return;
+  try {
+    if (audioCtx.state === 'suspended') audioCtx.resume();
+    // Sad trombone: wah - wah - wah - waaaah (descending pitch-bent notes)
+    const steps = [
+      { f0: 311, f1: 294, dur: 0.28, t: 0.00 },
+      { f0: 294, f1: 277, dur: 0.28, t: 0.30 },
+      { f0: 277, f1: 262, dur: 0.28, t: 0.60 },
+      { f0: 262, f1: 196, dur: 0.85, t: 0.90 },
+    ];
+    steps.forEach((s) => {
+      const t0 = audioCtx.currentTime + s.t;
+      const osc = audioCtx.createOscillator();
+      const g = audioCtx.createGain();
+      osc.type = 'sawtooth';
+      osc.frequency.setValueAtTime(s.f0, t0);
+      osc.frequency.exponentialRampToValueAtTime(s.f1, t0 + s.dur);
+      g.gain.setValueAtTime(0.001, t0);
+      g.gain.linearRampToValueAtTime(0.11, t0 + 0.03);
+      g.gain.exponentialRampToValueAtTime(0.001, t0 + s.dur);
+      osc.connect(g); g.connect(audioCtx.destination);
+      osc.start(t0); osc.stop(t0 + s.dur + 0.02);
+    });
+  } catch (e) {}
+
+  // Duck BGM & play "Belajar lagi ya dek!" voice after sad trombone starts
+  setTimeout(() => {
+    if (!soundOn) return;
+    bgmAudio.volume = 0.07;
+    const restoreBgm = () => { bgmAudio.volume = 0.30; };
+    if (loseVoiceAudio) {
+      loseVoiceAudio.currentTime = 0;
+      loseVoiceAudio.volume = 1.0;
+      loseVoiceAudio.onended = restoreBgm;
+      loseVoiceAudio.play().catch(() => {
+        try {
+          const u = new SpeechSynthesisUtterance('Belajar lagi ya dek!');
+          u.lang = 'id-ID'; u.rate = 0.95; u.onend = restoreBgm;
+          window.speechSynthesis.speak(u);
+        } catch (err) { restoreBgm(); }
+      });
+    }
+    setTimeout(restoreBgm, 3600);
+  }, 650);
+}
 function ensureBgm() {
   if (soundOn && bgmAudio.paused) {
     bgmAudio.play().catch(() => {});
@@ -1100,12 +1175,12 @@ async function launchArena() {
     for (let c = 3; c >= 1; c--) {
       if (abortSession) return;
       showOverlay(String(c), wf.title);
-      beep(520, 0.1);
+      sfxCountdown(c);
       await sleep(800);
     }
     if (abortSession) return;
     showOverlay('GERAK!', wf.hint);
-    beep(880, 0.16, 'triangle', 0.16);
+    sfxStart();
     await sleep(320);
     hideOverlay();
 
@@ -1129,7 +1204,9 @@ async function launchArena() {
     document.getElementById('hudScore').textContent = String(roundScores.reduce((a, b) => a + b.pts, 0));
 
     showOverlay(`${sim}%`, wf.title, `+${pts} POIN`, grade);
-    if (grade === 'S' || grade === 'A') { fanfare(); launchConfetti(); } else { beep(440, 0.18); }
+    if (grade === 'S' || grade === 'A') { sfxRoundWin(grade); launchConfetti(); }
+    else if (pts < 200) { sfxRoundLose(); }
+    else { beep(440, 0.18, 'triangle', 0.13); }
     await sleep(2200);
   }
 
@@ -1140,15 +1217,22 @@ async function launchArena() {
     const avgSim = roundScores.reduce((a, b) => a + b.sim, 0) / roundScores.length;
     const finalGrade = getGrade(avgSim);
     const name = document.getElementById('playerName').value.trim() || 'Pemain';
+    const isLose = totalPts < 600;
 
     await fetch('/api/leaderboard', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ name, org: '', score: totalPts, avg_similarity: avgSim, grade: finalGrade, source: currentMode.toUpperCase() })
     });
-    showOverlay(`${totalPts}`, `${name} · Rata-rata ${avgSim.toFixed(1)}%`, 'MASUK LEADERBOARD!', finalGrade);
-    fanfare(); launchConfetti();
-    await sleep(3200);
+    if (isLose) {
+      showOverlay(`${totalPts}`, `${name} · Rata-rata ${avgSim.toFixed(1)}% · Belajar lagi ya dek!`, 'KALAH (< 600 POIN)', finalGrade);
+      sfxKasihan();
+    } else {
+      showOverlay(`${totalPts}`, `${name} · Rata-rata ${avgSim.toFixed(1)}%`, 'MENANG · MASUK LEADERBOARD!', finalGrade);
+      sfxVictory();
+      launchConfetti();
+    }
+    await sleep(3600);
   }
 
   gameRunning = false;

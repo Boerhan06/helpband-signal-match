@@ -1,6 +1,10 @@
-﻿__pycache__/
+__pycache__/
 *.pyc
 .venv/
+build/
+dist/
+*.spec
+app_icon.ico
 cert.pem
 key.pem
 leaderboard.json
