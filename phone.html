@@ -1,0 +1,200 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+<title>HelpBand — Gyro HP</title>
+<style>
+  :root { --ink: #2c1b12; --display: 'Trebuchet MS', 'Fredoka', 'Arial Rounded MT Bold', system-ui, sans-serif; }
+  * { box-sizing: border-box; margin: 0; padding: 0; font-family: var(--display); user-select: none; }
+  body {
+    min-height: 100vh; display: flex; align-items: center; justify-content: center; padding: 20px;
+    background: linear-gradient(180deg, #699da8 0%, #a5d0cf 40%, #f5d3b0 85%, #d7ece6 100%);
+    color: var(--ink);
+  }
+  .card {
+    width: 100%; max-width: 390px; text-align: center; padding: 24px 20px;
+    background: linear-gradient(180deg, #fff6e3 0%, #edd7b0 100%);
+    border: 4px solid var(--ink); border-radius: 24px;
+    box-shadow: 0 9px 0 #9b6a38, 0 13px 0 var(--ink);
+  }
+  h1 {
+    font-size: 28px; font-weight: 900; color: #f4ca78; letter-spacing: 1px;
+    -webkit-text-stroke: 2.5px var(--ink); paint-order: stroke fill;
+    text-shadow: 0 4px 0 var(--ink); margin-bottom: 10px;
+  }
+  .status {
+    display: inline-block; font-size: 12px; font-weight: 900; padding: 5px 14px;
+    border-radius: 999px; border: 2.5px solid var(--ink); background: #cfc7be; color: var(--ink);
+    margin-bottom: 14px;
+  }
+  .status.on { background: #c4c64b; }
+  .status.warn { background: #fde047; }
+  .warn-box {
+    display: none; margin-bottom: 14px; padding: 10px 12px; border-radius: 12px;
+    border: 2.5px solid var(--ink); background: #fee2e2; color: #7f1d1d; font-size: 12px; font-weight: 800;
+  }
+  .warn-box.show { display: block; }
+  .warn-box a { display: inline-block; margin-top: 6px; padding: 6px 12px; border-radius: 8px; background: #8f2222; color: #fde047; text-decoration: none; font-weight: 900; }
+  .btn {
+    width: 100%; padding: 15px; border: 3.5px solid var(--ink); border-radius: 16px;
+    font-size: 20px; font-weight: 900; letter-spacing: 1px; text-transform: uppercase; cursor: pointer;
+    transition: transform 90ms;
+  }
+  .btn:active { transform: translateY(4px); }
+  .btn-start { background: linear-gradient(180deg, #e2e473, #b8bb44); color: var(--ink); box-shadow: 0 6px 0 #6a7122, 0 9px 0 var(--ink); }
+  .btn-stop { background: linear-gradient(180deg, #b53535, #8f2222); color: #fde047; box-shadow: 0 6px 0 #4a0e0e, 0 9px 0 var(--ink); }
+  .metrics { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin: 18px 0 10px; }
+  .box { background: #1e2430; border: 3px solid var(--ink); border-radius: 14px; padding: 12px; color: #f8fafc; }
+  .box label { display: block; font-size: 10px; font-weight: 900; color: #94a3b8; text-transform: uppercase; }
+  .box .val { font-size: 26px; font-weight: 900; margin-top: 4px; font-family: ui-monospace, monospace; }
+  .gyro { color: #38bdf8; }
+  .acc { color: #fbbf24; }
+  .hint { font-size: 12px; font-weight: 800; color: #5c3d22; margin-top: 6px; }
+  details { margin-top: 12px; }
+  summary { font-size: 11px; font-weight: 800; color: #7a5a3a; cursor: pointer; }
+  .touch-pad {
+    margin-top: 8px; padding: 16px 12px; border-radius: 12px; border: 2.5px dashed var(--ink);
+    background: #fef3c7; color: var(--ink); font-size: 12px; font-weight: 900; touch-action: none;
+  }
+  .touch-pad.active { background: #fde047; }
+</style>
+</head>
+<body>
+<div class="card">
+  <h1>HELPBAND GYRO</h1>
+  <div id="status" class="status">NONAKTIF</div>
+
+  <div id="httpsWarn" class="warn-box">
+    Browser HP memblokir Gyro di HTTP.<br/>
+    Buka versi HTTPS agar Gyro asli HP aktif!
+    <br/><a id="httpsLink" href="#">BUKA VERSI HTTPS (8443)</a>
+  </div>
+
+  <button id="toggleBtn" class="btn btn-start" onclick="toggleStream()">AKTIFKAN GYRO HP</button>
+
+  <div class="metrics">
+    <div class="box"><label>Gyro (°/s)</label><div id="vGyro" class="val gyro">0.0</div></div>
+    <div class="box"><label>Accel (g)</label><div id="vAcc" class="val acc">0.00</div></div>
+  </div>
+  <div class="hint">Genggam HP di tangan, lalu gerakkan / puntir seperti gelang!</div>
+
+  <details>
+    <summary>Cadangan Manual (jika HP tanpa Gyro)</summary>
+    <div id="touchPad" class="touch-pad">Geser jari cepat di sini</div>
+  </details>
+</div>
+
+<script>
+let active = false, latestGyro = 0, latestAcc = 0, sendTimer = null, sensorSeen = false;
+let gyroSensor = null, accSensor = null;
+
+// Detect insecure HTTP on non-localhost and offer instant HTTPS switch
+if (location.protocol === 'http:' && location.hostname !== 'localhost' && location.hostname !== '127.0.0.1') {
+  const httpsUrl = `https://${location.hostname}:8443/phone`;
+  document.getElementById('httpsLink').href = httpsUrl;
+  document.getElementById('httpsWarn').classList.add('show');
+}
+
+async function toggleStream() {
+  const btn = document.getElementById('toggleBtn');
+  const st = document.getElementById('status');
+  if (active) {
+    active = false;
+    window.removeEventListener('devicemotion', onMotion);
+    if (gyroSensor) { try { gyroSensor.stop(); } catch(e){} gyroSensor = null; }
+    if (accSensor) { try { accSensor.stop(); } catch(e){} accSensor = null; }
+    clearInterval(sendTimer);
+    btn.textContent = 'AKTIFKAN GYRO HP'; btn.className = 'btn btn-start';
+    st.textContent = 'NONAKTIF'; st.className = 'status';
+    return;
+  }
+
+  // iOS 13+ permission
+  if (typeof DeviceMotionEvent !== 'undefined' && typeof DeviceMotionEvent.requestPermission === 'function') {
+    try {
+      const perm = await DeviceMotionEvent.requestPermission();
+      if (perm !== 'granted') {
+        st.textContent = 'IZIN GYRO DITOLAK'; st.className = 'status warn';
+        return;
+      }
+    } catch (e) {}
+  }
+
+  active = true;
+  sensorSeen = false;
+  window.addEventListener('devicemotion', onMotion);
+
+  // Also try Generic Sensor API (Chrome Android — ultra crisp!)
+  try {
+    if ('Gyroscope' in window) {
+      gyroSensor = new Gyroscope({ frequency: 30 });
+      gyroSensor.addEventListener('reading', () => {
+        const radMag = Math.sqrt(gyroSensor.x**2 + gyroSensor.y**2 + gyroSensor.z**2);
+        latestGyro = Math.min(900, radMag * (180 / Math.PI)); // rad/s -> deg/s
+        sensorSeen = true;
+      });
+      gyroSensor.start();
+    }
+    if ('Accelerometer' in window) {
+      accSensor = new Accelerometer({ frequency: 30 });
+      accSensor.addEventListener('reading', () => {
+        const gMag = Math.sqrt((accSensor.x/9.81)**2 + (accSensor.y/9.81)**2 + (accSensor.z/9.81)**2);
+        latestAcc = Math.min(5.0, Math.abs(gMag - 1.0));
+        sensorSeen = true;
+      });
+      accSensor.start();
+    }
+  } catch (e) {}
+
+  btn.textContent = 'BERHENTI'; btn.className = 'btn btn-stop';
+  st.textContent = 'MENUNGGU GERAKAN HP...'; st.className = 'status warn';
+
+  sendTimer = setInterval(() => {
+    if (!active) return;
+    if (sensorSeen) {
+      st.textContent = 'GYRO HP AKTIF · 20 HZ'; st.className = 'status on';
+    }
+    document.getElementById('vGyro').textContent = latestGyro.toFixed(1);
+    document.getElementById('vAcc').textContent = latestAcc.toFixed(2);
+    fetch('/api/phone_sample', {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ gyro: latestGyro, acc: latestAcc })
+    }).catch(() => {});
+    if (!sensorSeen) { latestGyro *= 0.72; latestAcc *= 0.72; }
+  }, 50);
+}
+
+function onMotion(e) {
+  if (gyroSensor && accSensor) return; // prefer Generic Sensor API if active
+  const rr = e.rotationRate || {};
+  const accG = e.accelerationIncludingGravity || e.acceleration || {};
+  const gx = rr.alpha || 0, gy = rr.beta || 0, gz = rr.gamma || 0;
+  const ax = (accG.x || 0) / 9.81, ay = (accG.y || 0) / 9.81, az = (accG.z || 0) / 9.81;
+  const gMag = Math.sqrt(gx*gx + gy*gy + gz*gz);
+  const aMag = Math.abs(Math.sqrt(ax*ax + ay*ay + az*az) - 1.0);
+  if (gMag > 0.01 || aMag > 0.01) sensorSeen = true;
+  latestGyro = Math.min(900, gMag);
+  latestAcc = Math.min(5.0, aMag);
+}
+
+const pad = document.getElementById('touchPad');
+let lastX = null, lastY = null, lastT = 0;
+pad.addEventListener('pointerdown', (e) => {
+  pad.classList.add('active'); lastX = e.clientX; lastY = e.clientY; lastT = performance.now();
+  if (!active) toggleStream();
+});
+pad.addEventListener('pointermove', (e) => {
+  if (lastX === null) return;
+  const now = performance.now(), dt = Math.max(8, now - lastT);
+  const dx = e.clientX - lastX, dy = e.clientY - lastY;
+  latestGyro = Math.min(800, Math.sqrt(dx*dx + dy*dy) / dt * 260);
+  latestAcc = Math.min(3.5, Math.abs(dy) / dt * 1.4);
+  lastX = e.clientX; lastY = e.clientY; lastT = now;
+});
+['pointerup', 'pointercancel', 'pointerleave'].forEach(ev => {
+  pad.addEventListener(ev, () => { pad.classList.remove('active'); lastX = null; });
+});
+</script>
+</body>
+</html>
