@@ -5,6 +5,7 @@
   "description": "HelpBand Signal Match — Exhibition Booth Game",
   "scripts": {
     "start": "python server.py",
-    "build": "python build_exe.py"
+    "build": "python build_exe.py",
+    "build:installer": "python build_exe.py --installer"
   }
 }

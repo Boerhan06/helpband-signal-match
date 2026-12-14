@@ -1,8 +1,10 @@
 #!/usr/bin/env python3
-"""Build HelpBandSignalMatch.exe using PyInstaller (via uv or local Python)."""
+"""Build HelpBandSignalMatch.exe (desktop app) and optional Windows Setup Installer."""
 
 from __future__ import annotations
 
+import argparse
+import os
 import shutil
 import subprocess
 import sys
@@ -49,11 +51,31 @@ def make_icon() -> Path | None:
         return None
 
 
+def find_iscc() -> str | None:
+    found = shutil.which("iscc")
+    if found:
+        return found
+    candidates = [
+        Path(os.environ.get("LOCALAPPDATA", "")) / "Programs" / "Inno Setup 6" / "ISCC.exe",
+        Path(r"C:\Program Files (x86)\Inno Setup 6\ISCC.exe"),
+        Path(r"C:\Program Files\Inno Setup 6\ISCC.exe"),
+    ]
+    for p in candidates:
+        if p.exists():
+            return str(p)
+    return None
+
+
 def main() -> int:
+    parser = argparse.ArgumentParser(description="Build HelpBand Signal Match Desktop App & Installer")
+    parser.add_argument("--installer", action="store_true", help="Compile Windows Setup Installer via Inno Setup")
+    args = parser.parse_args()
+
     ico = make_icon()
     sep = ";" if sys.platform.startswith("win") else ":"
     pyinstaller_args = [
         "--onefile",
+        "--noconsole",
         "--clean",
         "--noconfirm",
         "--name",
@@ -71,16 +93,42 @@ def main() -> int:
     pyinstaller_args.append("server.py")
 
     if shutil.which("uv"):
-        cmd = ["uv", "run", "--with", "pyinstaller", "--with", "pyserial", "pyinstaller", *pyinstaller_args]
+        cmd = [
+            "uv",
+            "run",
+            "--with",
+            "pyinstaller",
+            "--with",
+            "pyserial",
+            "--with",
+            "pywebview",
+            "pyinstaller",
+            *pyinstaller_args,
+        ]
     else:
         cmd = [sys.executable, "-m", "PyInstaller", *pyinstaller_args]
 
     print("Menjalankan:", " ".join(cmd))
     res = subprocess.run(cmd, cwd=ROOT)
-    if res.returncode == 0:
-        exe_path = ROOT / "dist" / ("HelpBandSignalMatch.exe" if sys.platform.startswith("win") else "HelpBandSignalMatch")
-        print(f"\n[OK] Build selesai: {exe_path}")
-    return res.returncode
+    if res.returncode != 0:
+        return res.returncode
+
+    exe_path = ROOT / "dist" / ("HelpBandSignalMatch.exe" if sys.platform.startswith("win") else "HelpBandSignalMatch")
+    print(f"\n[OK] Build desktop app selesai: {exe_path}")
+
+    if args.installer:
+        iscc = find_iscc()
+        if not iscc:
+            print("[ERROR] Inno Setup (ISCC.exe) tidak ditemukan. Install via: winget install JRSoftware.InnoSetup")
+            return 1
+        iss_file = ROOT / "installer.iss"
+        print(f"Menjalankan Inno Setup: {iscc} {iss_file}")
+        res2 = subprocess.run([iscc, str(iss_file)], cwd=ROOT)
+        if res2.returncode != 0:
+            return res2.returncode
+        print(f"\n[OK] Setup Installer selesai: {ROOT / 'dist' / 'HelpBandSignalMatch-Setup-1.0.0.exe'}")
+
+    return 0
 
 
 if __name__ == "__main__":

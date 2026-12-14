@@ -439,6 +439,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="HelpBand Signal Match — Booth Game Server")
     parser.add_argument("--port", type=int, default=8765)
     parser.add_argument("--https-port", type=int, default=8443)
+    parser.add_argument("--browser", action="store_true", help="Buka di browser alih-alih jendela desktop")
     parser.add_argument("--no-browser", action="store_true")
     args = parser.parse_args()
     HTTPS_PORT = args.https_port
@@ -473,10 +474,28 @@ def main() -> None:
     else:
         print(f"  Controller HP        : http://{ip}:{args.port}/phone")
     print(f"============================================================")
-    if not args.no_browser:
-        threading.Timer(0.8, lambda: webbrowser.open(f"http://localhost:{args.port}/")).start()
+    webview_mod = None
+    if not args.no_browser and not args.browser:
+        try:
+            import webview as webview_mod  # type: ignore[no-redef]
+        except Exception:
+            webview_mod = None
+
     try:
-        srv.serve_forever()
+        if webview_mod is not None:
+            threading.Thread(target=srv.serve_forever, daemon=True).start()
+            webview_mod.create_window(
+                "HelpBand Signal Match",
+                f"http://127.0.0.1:{args.port}/",
+                width=1366,
+                height=820,
+                min_size=(1024, 680),
+            )
+            webview_mod.start()
+        else:
+            if not args.no_browser:
+                threading.Timer(0.8, lambda: webbrowser.open(f"http://localhost:{args.port}/")).start()
+            srv.serve_forever()
     except KeyboardInterrupt:
         print("\nServer dihentikan.")
     finally:
